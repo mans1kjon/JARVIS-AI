@@ -682,7 +682,7 @@ private fun JarvisApp() {
                     Text("В фоновом режиме сначала скажи «Джарвис», затем команду. Остановить можно здесь или через уведомление.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
                 }
             }
-            Text("JARVIS AI • ANDROID 1.8.0", color = Color(0xFF668398), fontSize = 10.sp,
+            Text("JARVIS AI • ANDROID 1.9.0", color = Color(0xFF668398), fontSize = 10.sp,
                 letterSpacing = 1.5.sp, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center)
         }
         if (showSettings) {
