@@ -92,10 +92,11 @@ async function askOpenAICompatible(message, history) {
 }
 
 const server = http.createServer(async (req, res) => {
-  if (req.method === "GET" && req.url === "/health") {
+  const pathname = new URL(req.url, `http://${req.headers.host || "localhost"}`).pathname;
+  if (req.method === "GET" && pathname === "/health") {
     return send(res, 200, { status: "ok", service: "JARVIS API" });
   }
-  if (req.method !== "POST" || req.url !== "/api/chat") {
+  if (req.method !== "POST" || pathname !== "/api/chat") {
     return send(res, 404, { error: "Not found" });
   }
 
