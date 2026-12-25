@@ -1,46 +1,68 @@
-# JARVIS AI — Android
+# JARVIS AI
 
-Personal AI assistant for Android. This is the initial Android application foundation.
+Персональный голосовой ассистент для Android и Windows с русским интерфейсом.
 
-## Current version
-- Version: 1.0.0
-- Platform: Android
-- Language: Kotlin
-- UI: Jetpack Compose
-- Minimum Android: 8.0 (API 26)
-- Target / compile SDK: 35
+## Состояние проекта
 
-## Build
-Open this repository in Android Studio, or use the GitHub Actions workflow:
-1. Push the project to the `main` branch.
-2. Open **Actions**.
-3. Run **Build Android APK**.
-4. Download the `JARVIS-AI-debug-apk` artifact from the completed run.
+- Android: Kotlin, Jetpack Compose, интерфейс JARVIS, голосовой ввод по кнопке, русская озвучка, локальные команды, история чата.
+- Windows: .NET 8 WinForms, голосовой ввод/вывод (при наличии русских речевых компонентов Windows), локальные команды, история.
+- Сервер: Node.js HTTPS-ready gateway для ИИ-провайдера, bearer-аутентификация, ограничение частоты запросов.
+- Android version: 1.3.0 (versionCode 3), minimum Android 8.0 (API 26), target SDK 35.
 
-The first build is a UI foundation. Voice recognition and AI connectivity will be added in subsequent steps.
+## Скачать сборки
 
-## Security
-Never commit API keys, passwords, signing keys, or personal tokens. A public APK must not contain a private OpenAI API key. Production AI requests should go through a protected backend.
+После успешного GitHub Actions запуска:
+1. Открой вкладку **Actions** в репозитории.
+2. Выбери успешный запуск workflow **Build JARVIS AI**.
+3. Внизу страницы скачай артефакт **JARVIS-AI-APK** или **JARVIS-AI-Windows-x64**.
 
+APK из CI — debug APK. Windows-пакет — self-contained x64 приложение. Эти сборки пока не подписаны коммерческим сертификатом и не являются установщиком Windows.
 
-## Android and Windows clients
-- Android: Kotlin + Jetpack Compose, Russian speech input/output, local commands, saved chat history, configurable HTTPS AI endpoint.
-- Windows: .NET 8 WinForms desktop app, local commands, saved history and configurable HTTPS AI endpoint. Russian voice recognition requires Windows Russian speech components.
-- GitHub Actions builds both targets on pushes to \`main\`.
+Для релизной сборки создай тег вида `v1.3.0`. Workflow `.github/workflows/release.yml` соберёт Android release APK (unsigned), Windows x64 single-file EXE и приложит архивы к GitHub Release.
 
-## AI gateway deployment
-Deploy \`server/server.js\` on a Node.js 20+ host with HTTPS. Set the following environment variables on the host:
-- \`JARVIS_ACCESS_TOKEN\`: a long random token used by your app clients.
-- \`AI_API_KEY\`: your provider API key, stored only on the server.
-- \`AI_BASE_URL\`: OpenAI-compatible chat-completions endpoint.
-- \`AI_MODEL\`: model supported by that endpoint.
+## Сборка локально
 
-Configure the Android app with the HTTPS URL ending in \`/api/chat\` and the access token. The Android token is kept in memory only and must be entered again after restarting the app. The API key is never entered into either client. The gateway accepts POST JSON containing \`message\` and \`history\`, and returns \`{"reply":"..." }\`.
+Android:
+```bash
+gradle assembleDebug
+```
 
-## Important limitations
-- Always-on wake phrase detection is not included. Android background microphone restrictions require an explicit foreground service and persistent notification; Android currently uses tap-to-talk.
-- System-wide device control is limited to supported Android intents and user-approved permissions. No hidden actions or covert microphone access.
-- Windows voice recognition depends on installed Windows speech components.
-- CI builds are unsigned: Android debug APK and Windows self-contained x64 app. There is no signed installer yet.
-- The AI gateway is source code only; deploy it and configure your own provider key as a server secret before using free-form AI chat.
-- Do not commit real API keys or access tokens to GitHub.
+Windows:
+```powershell
+dotnet publish windows/JARVIS-AI/JARVIS-AI.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish/windows
+```
+
+## Подключение ИИ
+
+Свободный ИИ-диалог требует отдельного развернутого сервера и ключа провайдера. Пока ключа нет, локальные команды продолжают работать, но сервер ответит ошибкой конфигурации.
+
+Разверни `server/` на Node.js 20+ хостинге с HTTPS. На стороне хостинга задай секретные переменные:
+
+- `JARVIS_ACCESS_TOKEN` — длинный случайный токен доступа клиента.
+- `AI_API_KEY` — ключ выбранного ИИ-провайдера.
+- `AI_BASE_URL` — OpenAI-compatible Chat Completions URL.
+- `AI_MODEL` — модель, доступная у провайдера.
+- `PORT` — порт, если хостинг требует его явно.
+
+В приложении укажи HTTPS-адрес сервера с путём `/api/chat` и access token. Ключ ИИ-провайдера вводится только в секреты хостинга. Не отправляй его в чат, не добавляй в APK и не коммить в GitHub.
+
+Проверка состояния сервера: `GET /health`.
+
+## Голос и приватность
+
+- Android сейчас использует системное распознавание речи по нажатию кнопки. Постоянное прослушивание ключевой фразы «Джарвис» не включено.
+- Фоновое прослушивание требует отдельного foreground service, постоянного уведомления, явного согласия пользователя, управления батареей и тестирования на реальном устройстве. Оно не должно запускаться скрытно.
+- Windows распознаёт речь через системный пакет `ru-RU`; если он не установлен, голосовой ввод недоступен.
+- Управление устройствами ограничено обычными разрешёнными действиями ОС; скрытый доступ не реализован.
+
+## Подпись и тестирование
+
+- CI debug APK не подписан release-ключом.
+- Release APK из tag workflow будет unsigned, пока владелец не добавит собственный keystore и пароли как GitHub Actions secrets.
+- Windows EXE не подписан Authenticode-сертификатом.
+- Сборка CI подтверждает компиляцию, но не заменяет установку и проверку на реальном Redmi 12/Windows ПК.
+- До включения ИИ-сервера приложение работает с локальными командами и историей.
+
+## Безопасность
+
+Не публикуй API-ключи, access tokens, keystore-файлы или пароли в репозитории. Используй секреты хостинга и GitHub Actions Secrets. Не устанавливай APK из неизвестных источников.
