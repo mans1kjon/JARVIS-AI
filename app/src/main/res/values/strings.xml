@@ -1,0 +1,3 @@
+<resources>
+    <string name="accessibility_service_description">Позволяет JARVIS выполнять команды пользователя: нажимать доступные элементы экрана, прокручивать страницы и использовать системную навигацию.</string>
+</resources>
