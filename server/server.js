@@ -1,4 +1,5 @@
 const http = require("node:http");
+const { initializeAccountStore, handleAccountRoute, accountSyncConfigured } = require("./account-sync");
 
 const PORT = Number(process.env.PORT || 8080);
 const ACCESS_TOKEN = process.env.JARVIS_ACCESS_TOKEN;
@@ -94,8 +95,9 @@ async function askOpenAICompatible(message, history) {
 const server = http.createServer(async (req, res) => {
   const pathname = new URL(req.url, `http://${req.headers.host || "localhost"}`).pathname;
   if (req.method === "GET" && pathname === "/health") {
-    return send(res, 200, { status: "ok", service: "JARVIS API" });
+    return send(res, 200, { status: "ok", service: "JARVIS API", accountSync: accountSyncConfigured() });
   }
+  if (await handleAccountRoute(req, res, pathname)) return;
   if (req.method !== "POST" || pathname !== "/api/chat") {
     return send(res, 404, { error: "Not found" });
   }
@@ -143,4 +145,9 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, "0.0.0.0", () => console.log("JARVIS API listening on " + PORT));
+initializeAccountStore().then(() => {
+  server.listen(PORT, "0.0.0.0", () => console.log("JARVIS API listening on " + PORT));
+}).catch(error => {
+  console.error("Account database initialization failed:", error.message);
+  process.exit(1);
+});
