@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +69,7 @@ private fun JarvisApp() {
     var input by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     var endpoint by remember { mutableStateOf(prefs.getString("ai_endpoint", "") ?: "") }
+    var accessToken by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val messages = remember {
         val saved = mutableStateListOf<ChatMessage>()
@@ -117,6 +119,7 @@ private fun JarvisApp() {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     setRequestProperty("Accept", "application/json")
+                    if (accessToken.isNotBlank()) setRequestProperty("Authorization", "Bearer $accessToken")
                 }
                 val history = JSONArray()
                 messages.takeLast(20).forEach { m ->
@@ -346,6 +349,14 @@ private fun JarvisApp() {
                             placeholder = { Text("https://example.com/api/chat") },
                             singleLine = true
                         )
+                        OutlinedTextField(
+                            value = accessToken,
+                            onValueChange = { accessToken = it },
+                            label = { Text("Токен доступа к серверу") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true
+                        )
+                        Text("Токен хранится только в памяти приложения и будет запрошен снова после перезапуска.")
                         TextButton(onClick = {
                             messages.clear()
                             messages.add(ChatMessage("История очищена. Я JARVIS, готов к работе.", true))
