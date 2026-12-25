@@ -146,7 +146,7 @@ private fun JarvisApp() {
                     if (requestToken.isNotBlank()) setRequestProperty("Authorization", "Bearer $requestToken")
                 }
                 val history = JSONArray()
-                messages.takeLast(20).forEach { m ->
+                messages.takeLast(21).dropLast(1).forEach { m ->
                     history.put(JSONObject().put("role", if (m.fromJarvis) "assistant" else "user").put("content", m.text))
                 }
                 val payload = JSONObject().put("message", userText).put("history", history)
