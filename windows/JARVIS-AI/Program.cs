@@ -29,6 +29,7 @@ sealed class JarvisWindow : Form
     readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(35) };
     readonly SpeechSynthesizer speaker = new();
     SpeechRecognitionEngine? listener;
+    bool listening;
     List<ChatLine> history = new();
 
     public JarvisWindow()
@@ -163,15 +164,22 @@ sealed class JarvisWindow : Form
 
     void StartVoice() {
         try {
-            listener?.RecognizeAsyncCancel(); listener?.Dispose();
+            if (listening && listener != null) {
+                listener.RecognizeAsyncCancel();
+                listening = false;
+                status.Text = "ГОЛОСОВОЙ ВВОД ОСТАНОВЛЕН";
+                return;
+            }
+            listener?.Dispose();
             listener = new SpeechRecognitionEngine(new CultureInfo("ru-RU"));
             listener.SetInputToDefaultAudioDevice();
             listener.LoadGrammar(new DictationGrammar());
-            listener.SpeechRecognized += async (_, e) => {
+            listener.SpeechRecognized += (_, e) => {
                 if (e.Result.Confidence < 0.55) return;
-                BeginInvoke(async () => { messageBox.Text = e.Result.Text; await SendMessage(); });
+                BeginInvoke(new Action(async () => { messageBox.Text = e.Result.Text; await SendMessage(); }));
             };
             listener.RecognizeAsync(RecognizeMode.Multiple);
+            listening = true;
             status.Text = "СЛУШАЮ… (НАЖМИ ГОЛОС ЕЩЁ РАЗ ДЛЯ ОСТАНОВКИ)";
         } catch {
             status.Text = "РУССКИЙ ПАКЕТ РАСПОЗНАВАНИЯ РЕЧИ НЕ НАЙДЕН В WINDOWS";
