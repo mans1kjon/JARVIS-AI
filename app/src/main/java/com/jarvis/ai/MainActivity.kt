@@ -105,6 +105,7 @@ private fun JarvisApp() {
             val reply = "Адрес ИИ-сервера должен начинаться с HTTPS. Незащищённые HTTP-подключения запрещены."
             messages.add(ChatMessage(reply, true)); saveHistory(); status = "НЕЗАЩИЩЁННЫЙ АДРЕС"; speak(reply); return
         }
+        val requestToken = accessToken.trim()
         busy = true
         status = "СВЯЗЬ С ИИ-СЕРВЕРОМ…"
         Thread {
@@ -119,7 +120,7 @@ private fun JarvisApp() {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     setRequestProperty("Accept", "application/json")
-                    if (accessToken.isNotBlank()) setRequestProperty("Authorization", "Bearer $accessToken")
+                    if (requestToken.isNotBlank()) setRequestProperty("Authorization", "Bearer $requestToken")
                 }
                 val history = JSONArray()
                 messages.takeLast(20).forEach { m ->
