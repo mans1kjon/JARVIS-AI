@@ -129,6 +129,11 @@ private fun JarvisApp() {
             messages.add(ChatMessage(reply, true)); saveHistory(); status = "НЕЗАЩИЩЁННЫЙ АДРЕС"; speak(reply); return
         }
         val requestToken = accessToken.trim()
+        val historyPayload = JSONArray()
+        messages.takeLast(21).dropLast(1).forEach { m ->
+            historyPayload.put(JSONObject().put("role", if (m.fromJarvis) "assistant" else "user").put("content", m.text))
+        }
+        val requestPayload = JSONObject().put("message", userText).put("history", historyPayload).toString()
         busy = true
         status = "СВЯЗЬ С ИИ-СЕРВЕРОМ…"
         Thread {
@@ -146,12 +151,7 @@ private fun JarvisApp() {
                     if (requestToken.isNotBlank()) setRequestProperty("Authorization", "Bearer $requestToken")
                 }
                 connection = conn
-                val history = JSONArray()
-                messages.takeLast(21).dropLast(1).forEach { m ->
-                    history.put(JSONObject().put("role", if (m.fromJarvis) "assistant" else "user").put("content", m.text))
-                }
-                val payload = JSONObject().put("message", userText).put("history", history)
-                conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                conn.outputStream.use { it.write(requestPayload.toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
