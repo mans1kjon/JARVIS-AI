@@ -6,7 +6,7 @@
 
 - Android: Kotlin, Jetpack Compose, интерфейс JARVIS, голосовой ввод по кнопке, русская озвучка, локальные команды, история чата.
 - Windows: .NET 8 WinForms, голосовой ввод/вывод (при наличии русских речевых компонентов Windows), локальные команды, история.
-- Сервер: Node.js HTTPS-ready gateway для ИИ-провайдера, bearer-аутентификация, ограничение частоты запросов.
+- Сервер: Node.js 20+ gateway, bearer-аутентификация клиента, ограничение частоты запросов, поддержка Gemini API и OpenAI-compatible провайдеров.
 - Android version: 1.3.0 (versionCode 3), minimum Android 8.0 (API 26), target SDK 35.
 
 ## Скачать сборки
@@ -32,21 +32,23 @@ Windows:
 dotnet publish windows/JARVIS-AI/JARVIS-AI.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish/windows
 ```
 
-## Подключение ИИ
+## Подключение Gemini AI
 
-Свободный ИИ-диалог требует отдельного развернутого сервера и ключа провайдера. Пока ключа нет, локальные команды продолжают работать, но сервер ответит ошибкой конфигурации.
+Свободный ИИ-диалог требует развернутого сервера и ключа Google AI Studio. Сервер по умолчанию настроен на нативный Gemini REST API `generateContent`; ключ передаётся Google в заголовке `x-goog-api-key`, а не как Bearer-токен.
 
-Разверни `server/` на Node.js 20+ хостинге с HTTPS. На стороне хостинга задай секретные переменные:
+Разверни папку `server/` на Node.js 20+ хостинге. В настройках хостинга задай секретные переменные:
 
-- `JARVIS_ACCESS_TOKEN` — длинный случайный токен доступа клиента.
-- `AI_API_KEY` — ключ выбранного ИИ-провайдера.
-- `AI_BASE_URL` — OpenAI-compatible Chat Completions URL.
-- `AI_MODEL` — модель, доступная у провайдера.
-- `PORT` — порт, если хостинг требует его явно.
+- `JARVIS_ACCESS_TOKEN` — длинный случайный секрет для авторизации приложения.
+- `AI_API_KEY` — новый ключ Gemini из Google AI Studio. Вставляй его только в поле секретов хостинга.
+- `AI_PROVIDER=gemini`
+- `AI_MODEL=gemini-3.8-flash`
+- `PORT` — только если хостинг требует задать порт.
 
-В приложении укажи HTTPS-адрес сервера с путём `/api/chat` и access token. Ключ ИИ-провайдера вводится только в секреты хостинга. Не отправляй его в чат, не добавляй в APK и не коммить в GitHub.
+Хостинг должен предоставлять HTTPS снаружи (например, через TLS reverse proxy). Сам Node.js процесс слушает HTTP внутри контейнера. В Android и Windows укажи HTTPS-адрес сервера с путём `/api/chat` и значение `JARVIS_ACCESS_TOKEN`. Не добавляй Gemini-ключ в приложение, репозиторий или переписку.
 
-Проверка состояния сервера: `GET /health`.
+Для другого OpenAI-compatible API можно задать `AI_PROVIDER=openai-compatible`, `AI_BASE_URL` и `AI_MODEL`.
+
+Проверка состояния: `GET /health`.
 
 ## Голос и приватность
 
@@ -61,7 +63,7 @@ dotnet publish windows/JARVIS-AI/JARVIS-AI.csproj -c Release -r win-x64 --self-c
 - Release APK из tag workflow будет unsigned, пока владелец не добавит собственный keystore и пароли как GitHub Actions secrets.
 - Windows EXE не подписан Authenticode-сертификатом.
 - Сборка CI подтверждает компиляцию, но не заменяет установку и проверку на реальном Redmi 12/Windows ПК.
-- До включения ИИ-сервера приложение работает с локальными командами и историей.
+- До развёртывания сервера приложение работает с локальными командами и историей.
 
 ## Безопасность
 
