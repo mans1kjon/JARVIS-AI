@@ -38,6 +38,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -65,11 +67,21 @@ private fun JarvisApp() {
     val pulseTransition = rememberInfiniteTransition(label = "jarvis_pulse")
     val pulseScale by pulseTransition.animateFloat(initialValue = 0.94f, targetValue = 1.06f, animationSpec = infiniteRepeatable(animation = tween(1400), repeatMode = RepeatMode.Reverse), label = "pulse_scale")
     val prefs = remember { context.getSharedPreferences("jarvis_settings", android.content.Context.MODE_PRIVATE) }
+    val securePrefs = remember {
+        val masterKey = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        EncryptedSharedPreferences.create(
+            context,
+            "jarvis_secure_settings",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
     var status by remember { mutableStateOf("СИСТЕМА ГОТОВА") }
     var input by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     var endpoint by remember { mutableStateOf(prefs.getString("ai_endpoint", "") ?: "") }
-    var accessToken by remember { mutableStateOf("") }
+    var accessToken by remember { mutableStateOf(securePrefs.getString("access_token", "") ?: "") }
     var busy by remember { mutableStateOf(false) }
     val messages = remember {
         val saved = mutableStateListOf<ChatMessage>()
@@ -143,8 +155,8 @@ private fun JarvisApp() {
             try {
                 val conn = (URL(target).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 15000
-                    readTimeout = 30000
+                    connectTimeout = 90000
+                    readTimeout = 90000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     setRequestProperty("Accept", "application/json")
@@ -158,8 +170,9 @@ private fun JarvisApp() {
                 if (code in 200..299) answer = JSONObject(body).optString("reply").takeIf { it.isNotBlank() }
                 else error = "Сервер вернул ошибку HTTP $code."
                 if (answer == null && error == null) error = "Ответ сервера не содержит поле reply."
-            } catch (_: Exception) {
-                error = "Не удалось связаться с ИИ-сервером. Проверь адрес, интернет и доступность сервера."
+            } catch (e: Exception) {
+                val detail = e.message?.takeIf { it.isNotBlank() }?.take(120) ?: e.javaClass.simpleName
+                error = "Ошибка соединения: $detail. Проверь интернет и доступность сервера."
             } finally { connection?.disconnect() }
             Handler(Looper.getMainLooper()).post {
                 val reply = answer ?: error ?: "Неизвестная ошибка."
@@ -203,7 +216,7 @@ private fun JarvisApp() {
                 "Открываю настройки Android."
             }
             normalized.contains("помощь") || normalized.contains("что ты умеешь") ->
-                "Я могу сообщить время и дату, открыть YouTube, браузер, камеру и настройки. Подключение полноценного ИИ пока не настроено."
+                "Я могу сообщить время и дату, открыть YouTube, браузер, камеру и настройки. На обычные вопросы я обращаюсь к подключённому ИИ-серверу."
             else -> null
         }
         if (reply == null) {
@@ -334,7 +347,7 @@ private fun JarvisApp() {
                     Text(if (busy) "JARVIS обрабатывает запрос…" else "Нажми и произнеси команду", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp))
                 }
             }
-            Text("JARVIS AI • ANDROID 1.3.0", color = Color(0xFF668398), fontSize = 10.sp,
+            Text("JARVIS AI • ANDROID 1.4.0", color = Color(0xFF668398), fontSize = 10.sp,
                 letterSpacing = 1.5.sp, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center)
         }
         if (showSettings) {
@@ -358,7 +371,7 @@ private fun JarvisApp() {
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true
                         )
-                        Text("Токен хранится только в памяти приложения и будет запрошен снова после перезапуска.")
+                        Text("Токен сохраняется в зашифрованном хранилище Android.")
                         TextButton(onClick = {
                             messages.clear()
                             messages.add(ChatMessage("История очищена. Я JARVIS, готов к работе.", true))
@@ -369,6 +382,7 @@ private fun JarvisApp() {
                 confirmButton = {
                     TextButton(onClick = {
                         prefs.edit().putString("ai_endpoint", endpoint.trim()).apply()
+                        securePrefs.edit().putString("access_token", accessToken.trim()).apply()
                         showSettings = false
                         status = "НАСТРОЙКИ СОХРАНЕНЫ"
                     }) { Text("Сохранить") }
