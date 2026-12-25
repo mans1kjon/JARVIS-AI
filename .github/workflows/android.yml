@@ -32,3 +32,21 @@ jobs:
         with:
           name: JARVIS-AI-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish Windows app
+        run: dotnet publish windows/JARVIS-AI/JARVIS-AI.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish/windows
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-AI-Windows-x64
+          path: publish/windows/
