@@ -1,0 +1,65 @@
+name: JARVIS Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build unsigned release APK
+        run: gradle assembleRelease
+      - name: Prepare release asset
+        run: cp app/build/outputs/apk/release/app-release-unsigned.apk JARVIS-AI-Android-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-AI-Android-release-unsigned
+          path: JARVIS-AI-Android-unsigned.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish self-contained Windows x64 EXE
+        run: dotnet publish windows/JARVIS-AI/JARVIS-AI.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/windows
+      - name: Package Windows build
+        shell: pwsh
+        run: Compress-Archive -Path publish/windows/* -DestinationPath JARVIS-AI-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-AI-Windows-x64-release
+          path: JARVIS-AI-Windows-x64.zip
+
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: JARVIS-AI-Android-release-unsigned
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: JARVIS-AI-Windows-x64-release
+          path: release-assets
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*
