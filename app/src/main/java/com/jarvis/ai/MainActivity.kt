@@ -66,7 +66,8 @@ private fun JarvisApp() {
     var ttsReady by remember { mutableStateOf(false) }
 
     DisposableEffect(context) {
-        val engine = TextToSpeech(context) { result ->
+        lateinit var engine: TextToSpeech
+        engine = TextToSpeech(context) { result ->
             ttsReady = result == TextToSpeech.SUCCESS
             if (result == TextToSpeech.SUCCESS) {
                 engine.language = Locale("ru", "RU")
