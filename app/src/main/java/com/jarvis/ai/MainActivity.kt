@@ -95,6 +95,29 @@ private fun JarvisApp() {
         prefs.edit().putString("chat_history", array.toString()).apply()
     }
 
+    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    var ttsReady by remember { mutableStateOf(false) }
+
+    DisposableEffect(context) {
+        lateinit var engine: TextToSpeech
+        engine = TextToSpeech(context) { result ->
+            ttsReady = result == TextToSpeech.SUCCESS
+            if (result == TextToSpeech.SUCCESS) {
+                engine.language = Locale("ru", "RU")
+            }
+        }
+        tts = engine
+        onDispose {
+            engine.stop()
+            engine.shutdown()
+            tts = null
+        }
+    }
+
+    fun speak(text: String) {
+        if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+    }
+
     fun askAi(userText: String) {
         val target = endpoint.trim()
         if (target.isBlank()) {
@@ -147,29 +170,6 @@ private fun JarvisApp() {
             }
         }.start()
     }
-    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
-    var ttsReady by remember { mutableStateOf(false) }
-
-    DisposableEffect(context) {
-        lateinit var engine: TextToSpeech
-        engine = TextToSpeech(context) { result ->
-            ttsReady = result == TextToSpeech.SUCCESS
-            if (result == TextToSpeech.SUCCESS) {
-                engine.language = Locale("ru", "RU")
-            }
-        }
-        tts = engine
-        onDispose {
-            engine.stop()
-            engine.shutdown()
-            tts = null
-        }
-    }
-
-    fun speak(text: String) {
-        if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
-    }
-
     fun respondTo(commandText: String) {
         val command = commandText.trim()
         if (command.isEmpty()) return
