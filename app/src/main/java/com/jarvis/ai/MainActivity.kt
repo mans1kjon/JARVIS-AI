@@ -48,6 +48,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.compose.runtime.LaunchedEffect
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.auth.api.signin.GoogleSignIn
 
 private val Midnight = Color(0xFF07111F)
 private val Cyan = Color(0xFF55DFFF)
@@ -181,6 +185,204 @@ private fun JarvisApp() {
             array.put(JSONObject().put("text", item.text).put("fromJarvis", item.fromJarvis))
         }
         prefs.edit().putString("chat_history", array.toString()).apply()
+        scheduleCloudSync()
+    }
+
+
+    var cloudSessionToken by remember { mutableStateOf(securePrefs.getString("account_session", "") ?: "") }
+    var cloudSyncStatus by remember { mutableStateOf("Облачная синхронизация готовится") }
+    val cloudHandler = remember { Handler(Looper.getMainLooper()) }
+    var pendingCloudSync by remember { mutableStateOf<Runnable?>(null) }
+
+    fun cloudBaseUrl(): String {
+        val configured = endpoint.trim()
+        val base = if (configured.isBlank()) "https://jarvis-ai-1-vqhx.onrender.com"
+            else configured.substringBefore("/api/chat").trimEnd('/')
+        return base
+    }
+
+    fun localCloudData(): JSONObject {
+        val history = try { JSONArray(prefs.getString("chat_history", "[]") ?: "[]") }
+            catch (_: Exception) { JSONArray() }
+        return JSONObject()
+            .put("schemaVersion", 1)
+            .put("chatHistory", history)
+            .put("settings", JSONObject().put("aiEndpoint", endpoint.trim()))
+    }
+
+    fun pushCloudData() {
+        val token = cloudSessionToken
+        if (token.isBlank()) return
+        val payload = localCloudData().toString()
+        val base = cloudBaseUrl()
+        Thread {
+            var ok = false
+            try {
+                val conn = (URL("$base/sync").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "PUT"
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                conn.outputStream.use { it.write(JSONObject().put("data", JSONObject(payload)).toString().toByteArray(Charsets.UTF_8)) }
+                ok = conn.responseCode in 200..299
+                conn.disconnect()
+            } catch (_: Exception) { }
+            Handler(Looper.getMainLooper()).post {
+                cloudSyncStatus = if (ok) "Данные сохранены в облаке" else "Облачное сохранение ожидает подключения"
+            }
+        }.start()
+    }
+
+    fun scheduleCloudSync() {
+        pendingCloudSync?.let { cloudHandler.removeCallbacks(it) }
+        val job = Runnable { pushCloudData() }
+        pendingCloudSync = job
+        cloudHandler.postDelayed(job, 1200)
+    }
+
+    fun syncAccount(token: String) {
+        val base = cloudBaseUrl()
+        Thread {
+            var restoredHistory: JSONArray? = null
+            var restoredEndpoint: String? = null
+            var uploadedLocal = false
+            var success = false
+            try {
+                val get = (URL("$base/sync").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                val code = get.responseCode
+                val body = (if (code in 200..299) get.inputStream else get.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                get.disconnect()
+                if (code == 200) {
+                    val cloud = JSONObject(body).optJSONObject("data") ?: JSONObject()
+                    val cloudHistory = cloud.optJSONArray("chatHistory") ?: JSONArray()
+                    val local = localCloudData()
+                    val localHistory = local.optJSONArray("chatHistory") ?: JSONArray()
+                    if ((cloud.length() == 0 || cloudHistory.length() == 0) && localHistory.length() > 0) {
+                        val put = (URL("$base/sync").openConnection() as HttpURLConnection).apply {
+                            requestMethod = "PUT"
+                            connectTimeout = 15000
+                            readTimeout = 20000
+                            doOutput = true
+                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                            setRequestProperty("Authorization", "Bearer $token")
+                        }
+                        put.outputStream.use {
+                            it.write(JSONObject().put("data", local).toString().toByteArray(Charsets.UTF_8))
+                        }
+                        uploadedLocal = put.responseCode in 200..299
+                        put.disconnect()
+                    } else {
+                        if (cloudHistory.length() > 0) restoredHistory = cloudHistory
+                        restoredEndpoint = cloud.optJSONObject("settings")?.optString("aiEndpoint")
+                            ?.takeIf { !it.isNullOrBlank() }
+                    }
+                    success = true
+                }
+            } catch (_: Exception) { }
+            Handler(Looper.getMainLooper()).post {
+                if (restoredHistory != null) {
+                    prefs.edit().putString("chat_history", restoredHistory.toString()).apply()
+                    messages.clear()
+                    for (i in 0 until restoredHistory!!.length()) {
+                        val item = restoredHistory!!.optJSONObject(i) ?: continue
+                        messages.add(ChatMessage(item.optString("text"), item.optBoolean("fromJarvis")))
+                    }
+                }
+                if (!restoredEndpoint.isNullOrBlank()) {
+                    endpoint = restoredEndpoint!!
+                    prefs.edit().putString("ai_endpoint", endpoint).apply()
+                }
+                cloudSyncStatus = when {
+                    uploadedLocal -> "История этого телефона перенесена в облако"
+                    success -> "Аккаунт JARVIS синхронизирован"
+                    else -> "Не удалось подключиться к облаку"
+                }
+                if (success && !uploadedLocal) scheduleCloudSync()
+            }
+        }.start()
+    }
+
+    fun completeGoogleLogin(idToken: String) {
+        val base = cloudBaseUrl()
+        Thread {
+            var session: String? = null
+            try {
+                val conn = (URL("$base/auth/google").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                conn.outputStream.use {
+                    it.write(JSONObject().put("idToken", idToken).toString().toByteArray(Charsets.UTF_8))
+                }
+                val code = conn.responseCode
+                val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code in 200..299) session = JSONObject(body).optString("token").takeIf { it.isNotBlank() }
+                conn.disconnect()
+            } catch (_: Exception) { }
+            Handler(Looper.getMainLooper()).post {
+                if (!session.isNullOrBlank()) {
+                    cloudSessionToken = session!!
+                    securePrefs.edit().putString("account_session", session).apply()
+                    cloudSyncStatus = "Google-аккаунт подключён"
+                    syncAccount(session!!)
+                } else {
+                    cloudSyncStatus = "Google-вход не настроен на сервере"
+                }
+            }
+        }.start()
+    }
+
+    val googleSignInOptions = remember {
+        GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestEmail()
+            .requestIdToken(context.getString(R.string.default_web_client_id))
+            .build()
+    }
+    val googleSignInClient = remember { GoogleSignIn.getClient(context, googleSignInOptions) }
+    val googleSignInLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        try {
+            val account = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+                .getResult(ApiException::class.java)
+            val idToken = account.idToken
+            if (!idToken.isNullOrBlank()) completeGoogleLogin(idToken)
+            else cloudSyncStatus = "Google не выдал токен входа"
+        } catch (_: Exception) {
+            cloudSyncStatus = "Вход Google отменён или не завершён"
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val webClientId = context.getString(R.string.default_web_client_id)
+        if (webClientId.contains("YOUR_WEB_CLIENT_ID")) {
+            cloudSyncStatus = "Нужно настроить Google OAuth и базу данных на сервере"
+        } else if (cloudSessionToken.isNotBlank()) {
+            syncAccount(cloudSessionToken)
+        } else {
+            googleSignInClient.silentSignIn().addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val token = task.result?.idToken
+                    if (!token.isNullOrBlank()) completeGoogleLogin(token)
+                    else googleSignInLauncher.launch(googleSignInClient.signInIntent)
+                } else {
+                    googleSignInLauncher.launch(googleSignInClient.signInIntent)
+                }
+            }
+        }
     }
 
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
@@ -505,6 +707,7 @@ private fun JarvisApp() {
                             singleLine = true
                         )
                         Text("Токен сохраняется в зашифрованном хранилище Android.")
+                        Text(cloudSyncStatus, color = Cyan, fontSize = 12.sp)
                         OutlinedButton(onClick = {
                             showSettings = false
                             context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -523,6 +726,7 @@ private fun JarvisApp() {
                     TextButton(onClick = {
                         prefs.edit().putString("ai_endpoint", endpoint.trim()).apply()
                         securePrefs.edit().putString("access_token", accessToken.trim()).apply()
+                        scheduleCloudSync()
                         showSettings = false
                         status = "НАСТРОЙКИ СОХРАНЕНЫ"
                     }) { Text("Сохранить") }
