@@ -136,7 +136,7 @@ private fun JarvisApp() {
             var error: String? = null
             var connection: HttpURLConnection? = null
             try {
-                connection = (URL(target).openConnection() as HttpURLConnection).apply {
+                val conn = (URL(target).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15000
                     readTimeout = 30000
@@ -145,14 +145,15 @@ private fun JarvisApp() {
                     setRequestProperty("Accept", "application/json")
                     if (requestToken.isNotBlank()) setRequestProperty("Authorization", "Bearer $requestToken")
                 }
+                connection = conn
                 val history = JSONArray()
                 messages.takeLast(21).dropLast(1).forEach { m ->
                     history.put(JSONObject().put("role", if (m.fromJarvis) "assistant" else "user").put("content", m.text))
                 }
                 val payload = JSONObject().put("message", userText).put("history", history)
-                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
-                val code = connection.responseCode
-                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 if (code in 200..299) answer = JSONObject(body).optString("reply").takeIf { it.isNotBlank() }
                 else error = "Сервер вернул ошибку HTTP $code."
