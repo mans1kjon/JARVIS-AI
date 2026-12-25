@@ -1,5 +1,6 @@
 package com.jarvis.ai
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -64,7 +65,7 @@ private data class ChatMessage(val text: String, val fromJarvis: Boolean)
 private fun normalizedText(value: String): String =
     value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
 
-private fun launchInstalledApp(context: android.content.Context, command: String): String? {
+internal fun launchInstalledApp(context: android.content.Context, command: String): String? {
     val requested = command.lowercase(Locale.ROOT)
         .replace(Regex("^(пожалуйста\\s*)?(открой|запусти|включи|перейди в|зайди в|открывай)\\s*"), "")
         .trim()
@@ -109,7 +110,7 @@ private fun launchInstalledApp(context: android.content.Context, command: String
     return "Открываю ${match.loadLabel(context.packageManager)}."
 }
 
-private fun openSystemPanel(context: android.content.Context, kind: String): String {
+internal fun openSystemPanel(context: android.content.Context, kind: String): String {
     val intent = when (kind) {
         "wifi" -> if (android.os.Build.VERSION.SDK_INT >= 29)
             Intent(android.provider.Settings.Panel.ACTION_WIFI)
@@ -329,6 +330,20 @@ private fun JarvisApp() {
         speak(reply)
     }
 
+    var backgroundListening by remember { mutableStateOf(false) }
+    fun startBackgroundService() {
+        val serviceIntent = Intent(context, JarvisVoiceService::class.java).setAction(JarvisVoiceService.ACTION_START)
+        context.startForegroundService(serviceIntent)
+        backgroundListening = true
+        status = "ФОНОВОЕ ПРОСЛУШИВАНИЕ"
+    }
+    val microphonePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startBackgroundService()
+        else status = "ДЛЯ ФОНОВОГО РЕЖИМА НУЖЕН МИКРОФОН"
+    }
+
     val speechLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -445,9 +460,27 @@ private fun JarvisApp() {
                         Text("🎙", fontSize = 30.sp)
                     }
                     Text(if (busy) "JARVIS обрабатывает запрос…" else "Нажми и произнеси команду", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp))
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            if (backgroundListening) {
+                                context.startService(Intent(context, JarvisVoiceService::class.java).setAction(JarvisVoiceService.ACTION_STOP))
+                                backgroundListening = false
+                                status = "ФОНОВОЕ ПРОСЛУШИВАНИЕ ОСТАНОВЛЕНО"
+                            } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                startBackgroundService()
+                            } else {
+                                microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (backgroundListening) "Остановить JARVIS в фоне" else "Запустить JARVIS в фоне")
+                    }
+                    Text("В фоновом режиме сначала скажи «Джарвис», затем команду. Остановить можно здесь или через уведомление.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
                 }
             }
-            Text("JARVIS AI • ANDROID 1.7.0", color = Color(0xFF668398), fontSize = 10.sp,
+            Text("JARVIS AI • ANDROID 1.8.0", color = Color(0xFF668398), fontSize = 10.sp,
                 letterSpacing = 1.5.sp, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center)
         }
         if (showSettings) {
