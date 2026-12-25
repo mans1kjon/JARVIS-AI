@@ -5,6 +5,9 @@ const ACCESS_TOKEN = process.env.JARVIS_ACCESS_TOKEN;
 const AI_API_KEY = process.env.AI_API_KEY;
 const AI_BASE_URL = process.env.AI_BASE_URL || "https://api.openai.com/v1/chat/completions";
 const AI_MODEL = process.env.AI_MODEL || "gpt-4o-mini";
+const WINDOW_MS = 60_000;
+const MAX_REQUESTS_PER_WINDOW = 30;
+const rateBuckets = new Map();
 
 function send(res, status, data) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -14,6 +17,14 @@ function send(res, status, data) {
 const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && req.url === "/health") return send(res, 200, { status: "ok", service: "JARVIS API" });
   if (req.method !== "POST" || req.url !== "/api/chat") return send(res, 404, { error: "Not found" });
+
+  const clientIp = req.socket.remoteAddress || "unknown";
+  const now = Date.now();
+  const bucket = rateBuckets.get(clientIp) || { start: now, count: 0 };
+  if (now - bucket.start >= WINDOW_MS) { bucket.start = now; bucket.count = 0; }
+  bucket.count += 1;
+  rateBuckets.set(clientIp, bucket);
+  if (bucket.count > MAX_REQUESTS_PER_WINDOW) return send(res, 429, { error: "Rate limit exceeded. Try again later." });
 
   if (!ACCESS_TOKEN || !AI_API_KEY) return send(res, 503, { error: "Server is not configured. Set JARVIS_ACCESS_TOKEN and AI_API_KEY." });
   const auth = req.headers.authorization || "";
