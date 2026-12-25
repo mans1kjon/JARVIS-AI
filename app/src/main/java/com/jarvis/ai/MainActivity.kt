@@ -142,12 +142,12 @@ private fun JarvisApp() {
         }
         val requestToken = accessToken.trim()
         val historyPayload = JSONArray()
-        messages.takeLast(21).dropLast(1).forEach { m ->
+        messages.takeLast(9).dropLast(1).forEach { m ->
             historyPayload.put(JSONObject().put("role", if (m.fromJarvis) "assistant" else "user").put("content", m.text))
         }
         val requestPayload = JSONObject().put("message", userText).put("history", historyPayload).toString()
         busy = true
-        status = "СВЯЗЬ С ИИ-СЕРВЕРОМ…"
+        status = "JARVIS ДУМАЕТ…"
         Thread {
             var answer: String? = null
             var error: String? = null
@@ -155,8 +155,8 @@ private fun JarvisApp() {
             try {
                 val conn = (URL(target).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 90000
-                    readTimeout = 90000
+                    connectTimeout = 30000
+                    readTimeout = 35000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     setRequestProperty("Accept", "application/json")
