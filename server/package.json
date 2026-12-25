@@ -1,0 +1,8 @@
+{
+  "name": "jarvis-ai-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Protected server-side AI gateway for JARVIS Android and Windows clients",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=20" }
+}
