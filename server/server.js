@@ -4,7 +4,7 @@ const PORT = Number(process.env.PORT || 8080);
 const ACCESS_TOKEN = process.env.JARVIS_ACCESS_TOKEN;
 const AI_API_KEY = process.env.AI_API_KEY;
 const AI_PROVIDER = (process.env.AI_PROVIDER || "gemini").toLowerCase();
-const AI_MODEL = process.env.AI_MODEL || "gemini-3.8-flash";
+const AI_MODEL = process.env.AI_MODEL || "gemini-3.5-flash-lite";
 const AI_BASE_URL = process.env.AI_BASE_URL || "https://api.openai.com/v1/chat/completions";
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS_PER_WINDOW = 30;
@@ -16,9 +16,9 @@ function send(res, status, data) {
 }
 
 function normalizeHistory(history) {
-  return Array.isArray(history) ? history.slice(-20).map(item => ({
+  return Array.isArray(history) ? history.slice(-8).map(item => ({
     role: item.role === "assistant" ? "assistant" : "user",
-    content: String(item.content || "").slice(0, 8000)
+    content: String(item.content || "").slice(0, 3000)
   })).filter(item => item.content.trim()) : [];
 }
 
@@ -40,12 +40,12 @@ async function askGemini(message, history) {
     },
     body: JSON.stringify({
       systemInstruction: {
-        parts: [{ text: "Ты JARVIS — русскоязычный персональный помощник. Отвечай ясно, безопасно и по делу." }]
+        parts: [{ text: "Ты JARVIS — быстрый русскоязычный помощник. Отвечай на русском, сразу переходи к сути, обычно 1–5 коротких предложений. Не рассуждай вслух." }]
       },
       contents,
-      generationConfig: { temperature: 0.6, maxOutputTokens: 1200 }
+      generationConfig: { temperature: 0.5, maxOutputTokens: 600 }
     }),
-    signal: AbortSignal.timeout(45000)
+    signal: AbortSignal.timeout(25000)
   });
 
   const result = await response.json().catch(() => ({}));
