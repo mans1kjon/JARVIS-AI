@@ -3,6 +3,8 @@ package com.jarvis.ai
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -38,6 +40,10 @@ import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val Midnight = Color(0xFF07111F)
 private val Cyan = Color(0xFF55DFFF)
@@ -57,10 +63,85 @@ private fun JarvisApp() {
     val context = LocalContext.current
     val pulseTransition = rememberInfiniteTransition(label = "jarvis_pulse")
     val pulseScale by pulseTransition.animateFloat(initialValue = 0.94f, targetValue = 1.06f, animationSpec = infiniteRepeatable(animation = tween(1400), repeatMode = RepeatMode.Reverse), label = "pulse_scale")
+    val prefs = remember { context.getSharedPreferences("jarvis_settings", android.content.Context.MODE_PRIVATE) }
     var status by remember { mutableStateOf("СИСТЕМА ГОТОВА") }
     var input by remember { mutableStateOf("") }
+    var showSettings by remember { mutableStateOf(false) }
+    var endpoint by remember { mutableStateOf(prefs.getString("ai_endpoint", "") ?: "") }
+    var busy by remember { mutableStateOf(false) }
     val messages = remember {
-        mutableStateListOf(ChatMessage("Добрый вечер. Я JARVIS. Чем могу помочь?", true))
+        val saved = mutableStateListOf<ChatMessage>()
+        val raw = prefs.getString("chat_history", null)
+        if (!raw.isNullOrBlank()) {
+            try {
+                val array = JSONArray(raw)
+                for (i in 0 until array.length()) {
+                    val item = array.getJSONObject(i)
+                    saved.add(ChatMessage(item.optString("text"), item.optBoolean("fromJarvis")))
+                }
+            } catch (_: Exception) { saved.clear() }
+        }
+        if (saved.isEmpty()) saved.add(ChatMessage("Добрый вечер. Я JARVIS. Чем могу помочь?", true))
+        saved
+    }
+
+    fun saveHistory() {
+        val array = JSONArray()
+        messages.takeLast(100).forEach { item ->
+            array.put(JSONObject().put("text", item.text).put("fromJarvis", item.fromJarvis))
+        }
+        prefs.edit().putString("chat_history", array.toString()).apply()
+    }
+
+    fun askAi(userText: String) {
+        val target = endpoint.trim()
+        if (target.isBlank()) {
+            val reply = "Локальные команды работают. Для ИИ-чата открой настройки и укажи HTTPS-адрес своего JARVIS API. Ключ провайдера должен храниться на сервере."
+            messages.add(ChatMessage(reply, true)); saveHistory(); status = "НУЖЕН АДРЕС ИИ-СЕРВЕРА"; speak(reply); return
+        }
+        if (!target.startsWith("https://", ignoreCase = true)) {
+            val reply = "Адрес ИИ-сервера должен начинаться с HTTPS. Незащищённые HTTP-подключения запрещены."
+            messages.add(ChatMessage(reply, true)); saveHistory(); status = "НЕЗАЩИЩЁННЫЙ АДРЕС"; speak(reply); return
+        }
+        busy = true
+        status = "СВЯЗЬ С ИИ-СЕРВЕРОМ…"
+        Thread {
+            var answer: String? = null
+            var error: String? = null
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(target).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                }
+                val history = JSONArray()
+                messages.takeLast(20).forEach { m ->
+                    history.put(JSONObject().put("role", if (m.fromJarvis) "assistant" else "user").put("content", m.text))
+                }
+                val payload = JSONObject().put("message", userText).put("history", history)
+                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code in 200..299) answer = JSONObject(body).optString("reply").takeIf { it.isNotBlank() }
+                else error = "Сервер вернул ошибку HTTP $code."
+                if (answer == null && error == null) error = "Ответ сервера не содержит поле reply."
+            } catch (_: Exception) {
+                error = "Не удалось связаться с ИИ-сервером. Проверь адрес, интернет и доступность сервера."
+            } finally { connection?.disconnect() }
+            Handler(Looper.getMainLooper()).post {
+                val reply = answer ?: error ?: "Неизвестная ошибка."
+                messages.add(ChatMessage(reply, true))
+                saveHistory()
+                busy = false
+                status = if (answer != null) "ИИ НА СВЯЗИ" else "ОШИБКА СВЯЗИ"
+                speak(reply)
+            }
+        }.start()
     }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
@@ -89,6 +170,7 @@ private fun JarvisApp() {
         val command = commandText.trim()
         if (command.isEmpty()) return
         messages.add(ChatMessage(command, false))
+        saveHistory()
         val normalized = command.lowercase(Locale.ROOT)
         val reply = when {
             normalized.contains("привет") || normalized.contains("здравств") ->
@@ -117,10 +199,14 @@ private fun JarvisApp() {
             }
             normalized.contains("помощь") || normalized.contains("что ты умеешь") ->
                 "Я могу сообщить время и дату, открыть YouTube, браузер, камеру и настройки. Подключение полноценного ИИ пока не настроено."
-            else ->
-                "Я получил сообщение: $command. Для свободного общения нужно подключить защищённый ИИ-сервер. Сейчас я выполняю базовые команды локально."
+            else -> null
+        }
+        if (reply == null) {
+            askAi(command)
+            return
         }
         messages.add(ChatMessage(reply, true))
+        saveHistory()
         status = "КОМАНДА ОБРАБОТАНА"
         speak(reply)
     }
@@ -163,9 +249,7 @@ private fun JarvisApp() {
                     Text("J.A.R.V.I.S.", color = Cyan, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                     Text("PERSONAL AI ASSISTANT", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
                 }
-                IconButton(onClick = {
-                    context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
-                }) {
+                IconButton(onClick = { showSettings = true }) {
                     Icon(Icons.Default.Settings, contentDescription = "Настройки", tint = Muted)
                 }
             }
@@ -223,6 +307,7 @@ private fun JarvisApp() {
                     }
                     Spacer(Modifier.height(8.dp))
                     FilledIconButton(
+                        enabled = !busy,
                         onClick = {
                             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -241,11 +326,44 @@ private fun JarvisApp() {
                     ) {
                         Text("🎙", fontSize = 30.sp)
                     }
-                    Text("Нажми и произнеси команду", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp))
+                    Text(if (busy) "JARVIS обрабатывает запрос…" else "Нажми и произнеси команду", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp))
                 }
             }
-            Text("JARVIS AI • ANDROID 1.2.0", color = Color(0xFF668398), fontSize = 10.sp,
+            Text("JARVIS AI • ANDROID 1.3.0", color = Color(0xFF668398), fontSize = 10.sp,
                 letterSpacing = 1.5.sp, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center)
+        }
+        if (showSettings) {
+            AlertDialog(
+                onDismissRequest = { showSettings = false },
+                title = { Text("Настройки JARVIS") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("HTTPS-адрес API-сервера. Сервер должен принимать POST с полями message и history и возвращать JSON с полем reply.")
+                        OutlinedTextField(
+                            value = endpoint,
+                            onValueChange = { endpoint = it },
+                            label = { Text("HTTPS URL ИИ-сервера") },
+                            placeholder = { Text("https://example.com/api/chat") },
+                            singleLine = true
+                        )
+                        TextButton(onClick = {
+                            messages.clear()
+                            messages.add(ChatMessage("История очищена. Я JARVIS, готов к работе.", true))
+                            saveHistory()
+                        }) { Text("Очистить историю чата") }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        prefs.edit().putString("ai_endpoint", endpoint.trim()).apply()
+                        showSettings = false
+                        status = "НАСТРОЙКИ СОХРАНЕНЫ"
+                    }) { Text("Сохранить") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSettings = false }) { Text("Закрыть") }
+                }
+            )
         }
     }
 }
