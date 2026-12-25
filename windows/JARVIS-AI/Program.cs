@@ -23,6 +23,7 @@ sealed class JarvisWindow : Form
     readonly RichTextBox transcript = new();
     readonly TextBox messageBox = new();
     readonly TextBox endpointBox = new();
+    readonly TextBox tokenBox = new() { UseSystemPasswordChar = true };
     readonly Label status = new();
     readonly Button sendButton = new();
     readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(35) };
@@ -54,12 +55,15 @@ sealed class JarvisWindow : Form
         Controls.Add(header);
 
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = 145, BackColor = Color.FromArgb(10, 30, 47), Padding = new Padding(14) };
-        endpointBox.Dock = DockStyle.Top; endpointBox.Height = 30; endpointBox.PlaceholderText = "HTTPS URL JARVIS API (необязательно)";
+        endpointBox.Dock = DockStyle.Top; endpointBox.Height = 30; endpointBox.PlaceholderText = "HTTPS URL JARVIS API";
+        tokenBox.Dock = DockStyle.Fill; tokenBox.PlaceholderText = "Токен доступа (не сохраняется)";
         var saveEndpoint = MakeButton("СОХРАНИТЬ URL", 135);
         saveEndpoint.Dock = DockStyle.Right;
         saveEndpoint.Click += (_, _) => SaveSettings();
-        var endpointRow = new Panel { Dock = DockStyle.Top, Height = 36 };
-        endpointRow.Controls.Add(endpointBox); endpointRow.Controls.Add(saveEndpoint);
+        var endpointRow = new Panel { Dock = DockStyle.Top, Height = 66 };
+        var tokenRow = new Panel { Dock = DockStyle.Bottom, Height = 30 };
+        tokenRow.Controls.Add(tokenBox);
+        endpointRow.Controls.Add(endpointBox); endpointRow.Controls.Add(saveEndpoint); endpointRow.Controls.Add(tokenRow);
         var inputRow = new Panel { Dock = DockStyle.Bottom, Height = 52 };
         messageBox.Dock = DockStyle.Fill; messageBox.Font = new Font("Segoe UI", 12); messageBox.BackColor = Color.FromArgb(17, 42, 62); messageBox.ForeColor = Color.White;
         sendButton.Text = "ОТПРАВИТЬ"; sendButton.Width = 125; sendButton.Dock = DockStyle.Right; sendButton.BackColor = Color.FromArgb(15, 100, 130); sendButton.ForeColor = Color.White; sendButton.FlatStyle = FlatStyle.Flat;
@@ -148,7 +152,9 @@ sealed class JarvisWindow : Form
             history = history.TakeLast(20).Select(x => new { role = x.IsJarvis ? "assistant" : "user", content = x.Text })
         };
         using var body = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-        using var response = await http.PostAsync(url, body);
+        using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = body };
+        if (!string.IsNullOrWhiteSpace(tokenBox.Text)) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", tokenBox.Text.Trim());
+        using var response = await http.SendAsync(request);
         var json = await response.Content.ReadAsStringAsync();
         response.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(json);
