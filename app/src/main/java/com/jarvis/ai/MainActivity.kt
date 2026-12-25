@@ -16,15 +16,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,6 +55,8 @@ private data class ChatMessage(val text: String, val fromJarvis: Boolean)
 @Composable
 private fun JarvisApp() {
     val context = LocalContext.current
+    val pulseTransition = rememberInfiniteTransition(label = "jarvis_pulse")
+    val pulseScale by pulseTransition.animateFloat(initialValue = 0.94f, targetValue = 1.06f, animationSpec = infiniteRepeatable(animation = tween(1400), repeatMode = RepeatMode.Reverse), label = "pulse_scale")
     var status by remember { mutableStateOf("СИСТЕМА ГОТОВА") }
     var input by remember { mutableStateOf("") }
     val messages = remember {
@@ -62,7 +69,7 @@ private fun JarvisApp() {
         val engine = TextToSpeech(context) { result ->
             ttsReady = result == TextToSpeech.SUCCESS
             if (result == TextToSpeech.SUCCESS) {
-                tts?.language = Locale("ru", "RU")
+                engine.language = Locale("ru", "RU")
             }
         }
         tts = engine
@@ -165,7 +172,7 @@ private fun JarvisApp() {
             Spacer(Modifier.height(18.dp))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(
-                    Modifier.size(116.dp).background(
+                    Modifier.size(116.dp).graphicsLayer { scaleX = pulseScale; scaleY = pulseScale }.background(
                         Brush.radialGradient(listOf(Color(0xFF1B5975), Color(0xFF0A2034), Color.Transparent)),
                         CircleShape
                     ),
@@ -231,12 +238,12 @@ private fun JarvisApp() {
                         modifier = Modifier.size(64.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFF123F59))
                     ) {
-                        Icon(Icons.Default.Mic, contentDescription = "Голосовой ввод", tint = Cyan, modifier = Modifier.size(30.dp))
+                        Text("🎙", fontSize = 30.sp)
                     }
                     Text("Нажми и произнеси команду", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp))
                 }
             }
-            Text("JARVIS AI • ANDROID 1.1.0", color = Color(0xFF668398), fontSize = 10.sp,
+            Text("JARVIS AI • ANDROID 1.2.0", color = Color(0xFF668398), fontSize = 10.sp,
                 letterSpacing = 1.5.sp, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center)
         }
     }
