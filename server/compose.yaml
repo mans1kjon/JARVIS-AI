@@ -1,0 +1,14 @@
+services:
+  jarvis-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      JARVIS_ACCESS_TOKEN: ${JARVIS_ACCESS_TOKEN:?Set JARVIS_ACCESS_TOKEN}
+      AI_API_KEY: ${AI_API_KEY:?Set AI_API_KEY}
+      AI_BASE_URL: ${AI_BASE_URL:-https://api.openai.com/v1/chat/completions}
+      AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
