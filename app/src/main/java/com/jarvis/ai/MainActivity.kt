@@ -316,7 +316,7 @@ private fun JarvisApp() {
                 normalized.startsWith("зайди в ") || normalized.startsWith("включи ") ->
                 launchInstalledApp(context, command)
             normalized.contains("помощь") || normalized.contains("что ты умеешь") ->
-                "Я могу открывать установленные приложения по названию, запускать системные панели Wi-Fi и Bluetooth, настройки интернета, экрана, звука и геолокации, а также отвечать на вопросы через ИИ. Некоторые переключатели Android требуют подтверждения в системном окне."
+                "Я могу открывать установленные приложения, управлять экраном командами «Назад» и «Домой», открывать уведомления и быстрые настройки, нажимать и удерживать видимые элементы, выполнять свайпы и прокрутку, открывать панели Wi-Fi, Bluetooth, интернета, экрана, звука и геолокации, а также отвечать через ИИ. Для управления экраном включи службу JARVIS в специальных возможностях. Защищённые переключатели Android требуют системного подтверждения."
             else -> null
         }
         if (reply == null) {
@@ -447,7 +447,7 @@ private fun JarvisApp() {
                     Text(if (busy) "JARVIS обрабатывает запрос…" else "Нажми и произнеси команду", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp))
                 }
             }
-            Text("JARVIS AI • ANDROID 1.5.0", color = Color(0xFF668398), fontSize = 10.sp,
+            Text("JARVIS AI • ANDROID 1.7.0", color = Color(0xFF668398), fontSize = 10.sp,
                 letterSpacing = 1.5.sp, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center)
         }
         if (showSettings) {
