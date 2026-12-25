@@ -266,6 +266,14 @@ private fun JarvisApp() {
         if (command.isEmpty()) return
         messages.add(ChatMessage(command, false))
         saveHistory()
+        val accessibilityReply = JarvisAccessibilityService.dispatch(command)
+        if (accessibilityReply != null) {
+            messages.add(ChatMessage(accessibilityReply, true))
+            saveHistory()
+            status = "УПРАВЛЕНИЕ ЭКРАНОМ"
+            speak(accessibilityReply)
+            return
+        }
         val normalized = command.lowercase(Locale.ROOT)
         val reply = when {
             normalized.contains("привет") || normalized.contains("здравств") ->
@@ -466,6 +474,13 @@ private fun JarvisApp() {
                             singleLine = true
                         )
                         Text("Токен сохраняется в зашифрованном хранилище Android.")
+                        OutlinedButton(onClick = {
+                            showSettings = false
+                            context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Включить управление экраном")
+                        }
+                        Text("После открытия системного раздела найди JARVIS AI и включи службу вручную. Разрешение можно отключить в любой момент.")
                         TextButton(onClick = {
                             messages.clear()
                             messages.add(ChatMessage("История очищена. Я JARVIS, готов к работе.", true))
