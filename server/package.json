@@ -1,8 +1,16 @@
 {
   "name": "jarvis-ai-api",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Protected server-side AI gateway for JARVIS Android and Windows clients",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=20" }
+  "description": "Protected JARVIS AI gateway with Google account authentication and PostgreSQL cloud sync",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "google-auth-library": "^9.15.1",
+    "pg": "^8.13.1"
+  }
 }
