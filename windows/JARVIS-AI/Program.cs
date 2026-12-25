@@ -150,7 +150,7 @@ sealed class JarvisWindow : Form
             return "Для свободного ИИ-чата укажи HTTPS URL JARVIS API в верхнем поле. API-ключ должен храниться на сервере, не в приложении.";
         var payload = new {
             message = text,
-            history = history.TakeLast(20).Select(x => new { role = x.IsJarvis ? "assistant" : "user", content = x.Text })
+            history = history.TakeLast(21).SkipLast(1).Select(x => new { role = x.IsJarvis ? "assistant" : "user", content = x.Text })
         };
         using var body = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
         using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = body };
