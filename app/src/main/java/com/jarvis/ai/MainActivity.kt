@@ -61,6 +61,83 @@ class MainActivity : ComponentActivity() {
 
 private data class ChatMessage(val text: String, val fromJarvis: Boolean)
 
+private fun normalizedText(value: String): String =
+    value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
+
+private fun launchInstalledApp(context: android.content.Context, command: String): String? {
+    val requested = command.lowercase(Locale.ROOT)
+        .replace(Regex("^(пожалуйста\\s*)?(открой|запусти|включи|перейди в|зайди в|открывай)\\s*"), "")
+        .trim()
+        .replace(Regex("[.!?]+$"), "")
+    if (requested.isBlank()) return null
+
+    val aliases = listOf(
+        listOf("whatsapp", "ватсап", "вотсап") to "com.whatsapp",
+        listOf("telegram", "телеграм", "телеграмм") to "org.telegram.messenger",
+        listOf("youtube", "ютуб") to "com.google.android.youtube",
+        listOf("instagram", "инстаграм") to "com.instagram.android",
+        listOf("tiktok", "тикток") to "com.zhiliaoapp.musically",
+        listOf("facebook", "фейсбук") to "com.facebook.katana",
+        listOf("chrome", "хром") to "com.android.chrome",
+        listOf("gmail", "почта", "джимейл") to "com.google.android.gm",
+        listOf("maps", "карты", "гугл карты") to "com.google.android.apps.maps",
+        listOf("camera", "камера") to "com.android.camera"
+    )
+    val normalizedRequest = normalizedText(requested)
+    val packageAlias = aliases.firstOrNull { entry ->
+        entry.first.any { normalizedRequest.contains(normalizedText(it)) }
+    }?.second
+    if (packageAlias != null) {
+        val launch = context.packageManager.getLaunchIntentForPackage(packageAlias)
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(launch)
+            return "Открываю $requested."
+        }
+    }
+
+    val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    val matches = context.packageManager.queryIntentActivities(launcher, 0)
+    val match = matches.firstOrNull { info ->
+        val label = normalizedText(info.loadLabel(context.packageManager).toString())
+        label == normalizedRequest || label.contains(normalizedRequest) || normalizedRequest.contains(label)
+    } ?: return null
+
+    val launch = context.packageManager.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return null
+    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    context.startActivity(launch)
+    return "Открываю ${match.loadLabel(context.packageManager)}."
+}
+
+private fun openSystemPanel(context: android.content.Context, kind: String): String {
+    val intent = when (kind) {
+        "wifi" -> if (android.os.Build.VERSION.SDK_INT >= 29)
+            Intent(android.provider.Settings.Panel.ACTION_WIFI)
+        else Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)
+        "bluetooth" -> if (android.os.Build.VERSION.SDK_INT >= 29)
+            Intent(android.provider.Settings.Panel.ACTION_BLUETOOTH)
+        else Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+        "internet" -> if (android.os.Build.VERSION.SDK_INT >= 29)
+            Intent(android.provider.Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+        else Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)
+        "display" -> Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)
+        "sound" -> Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)
+        "location" -> Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+        else -> Intent(android.provider.Settings.ACTION_SETTINGS)
+    }
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    context.startActivity(intent)
+    return when (kind) {
+        "wifi" -> "Открываю панель Wi-Fi. Переключение подтвердите в системном окне."
+        "bluetooth" -> "Открываю панель Bluetooth. Переключение подтвердите в системном окне."
+        "internet" -> "Открываю настройки подключения к интернету."
+        "display" -> "Открываю настройки экрана и яркости."
+        "sound" -> "Открываю настройки звука."
+        "location" -> "Открываю настройки геолокации. Переключение доступно в системе."
+        else -> "Открываю системные настройки."
+    }
+}
+
 @Composable
 private fun JarvisApp() {
     val context = LocalContext.current
@@ -197,11 +274,25 @@ private fun JarvisApp() {
                 "Сейчас " + SimpleDateFormat("HH:mm", Locale("ru", "RU")).format(Date())
             normalized.contains("дата") || normalized.contains("число") ->
                 "Сегодня " + SimpleDateFormat("d MMMM yyyy", Locale("ru", "RU")).format(Date())
-            normalized.contains("ютуб") || normalized.contains("youtube") -> {
-                val intent = context.packageManager.getLaunchIntentForPackage("com.google.android.youtube")
-                    ?: Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com"))
-                context.startActivity(intent)
-                "Открываю YouTube."
+            normalized.contains("включи wi-fi") || normalized.contains("включи wifi") ||
+                normalized.contains("открой wi-fi") || normalized.contains("открой wifi") ||
+                normalized.contains("выключи wi-fi") || normalized.contains("выключи wifi") ->
+                openSystemPanel(context, "wifi")
+            normalized.contains("включи bluetooth") || normalized.contains("открой bluetooth") ||
+                normalized.contains("выключи bluetooth") || normalized.contains("включи блютуз") ||
+                normalized.contains("выключи блютуз") || normalized.contains("открой блютуз") ->
+                openSystemPanel(context, "bluetooth")
+            normalized.contains("мобильн") && (normalized.contains("интернет") || normalized.contains("данн")) ->
+                openSystemPanel(context, "internet")
+            normalized.contains("яркост") || normalized.contains("экран") ->
+                openSystemPanel(context, "display")
+            normalized.contains("громкост") || normalized.contains("звук") ->
+                openSystemPanel(context, "sound")
+            normalized.contains("геолокац") || normalized.contains("местоположен") || normalized.contains("gps") ->
+                openSystemPanel(context, "location")
+            normalized.contains("быстрые настройки") || normalized.contains("шторк") -> {
+                context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+                "Открываю системные настройки. Быструю шторку можно открыть свайпом сверху."
             }
             normalized.contains("браузер") || normalized.contains("интернет") ->
                 "Открываю браузер.".also {
@@ -215,8 +306,11 @@ private fun JarvisApp() {
                 context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
                 "Открываю настройки Android."
             }
+            normalized.startsWith("открой ") || normalized.startsWith("запусти ") ||
+                normalized.startsWith("зайди в ") || normalized.startsWith("включи ") ->
+                launchInstalledApp(context, command)
             normalized.contains("помощь") || normalized.contains("что ты умеешь") ->
-                "Я могу сообщить время и дату, открыть YouTube, браузер, камеру и настройки. На обычные вопросы я обращаюсь к подключённому ИИ-серверу."
+                "Я могу открывать установленные приложения по названию, запускать системные панели Wi-Fi и Bluetooth, настройки интернета, экрана, звука и геолокации, а также отвечать на вопросы через ИИ. Некоторые переключатели Android требуют подтверждения в системном окне."
             else -> null
         }
         if (reply == null) {
@@ -347,7 +441,7 @@ private fun JarvisApp() {
                     Text(if (busy) "JARVIS обрабатывает запрос…" else "Нажми и произнеси команду", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp))
                 }
             }
-            Text("JARVIS AI • ANDROID 1.4.0", color = Color(0xFF668398), fontSize = 10.sp,
+            Text("JARVIS AI • ANDROID 1.5.0", color = Color(0xFF668398), fontSize = 10.sp,
                 letterSpacing = 1.5.sp, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center)
         }
         if (showSettings) {
