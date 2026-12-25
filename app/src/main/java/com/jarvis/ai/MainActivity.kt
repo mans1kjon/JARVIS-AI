@@ -179,16 +179,6 @@ private fun JarvisApp() {
         saved
     }
 
-    fun saveHistory() {
-        val array = JSONArray()
-        messages.takeLast(100).forEach { item ->
-            array.put(JSONObject().put("text", item.text).put("fromJarvis", item.fromJarvis))
-        }
-        prefs.edit().putString("chat_history", array.toString()).apply()
-        scheduleCloudSync()
-    }
-
-
     var cloudSessionToken by remember { mutableStateOf(securePrefs.getString("account_session", "") ?: "") }
     var cloudSyncStatus by remember { mutableStateOf("Облачная синхронизация готовится") }
     val cloudHandler = remember { Handler(Looper.getMainLooper()) }
@@ -242,6 +232,16 @@ private fun JarvisApp() {
         pendingCloudSync = job
         cloudHandler.postDelayed(job, 1200)
     }
+
+    fun saveHistory() {
+        val array = JSONArray()
+        messages.takeLast(100).forEach { item ->
+            array.put(JSONObject().put("text", item.text).put("fromJarvis", item.fromJarvis))
+        }
+        prefs.edit().putString("chat_history", array.toString()).apply()
+        scheduleCloudSync()
+    }
+
 
     fun syncAccount(token: String) {
         val base = cloudBaseUrl()
