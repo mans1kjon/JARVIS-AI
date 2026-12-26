@@ -1,6 +1,8 @@
 package com.nexus.os
 
 import android.os.Bundle
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -13,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +53,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun NexusApp() {
     var selected by remember { mutableStateOf<NexusModule?>(null) }
+    val context = LocalContext.current
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Blue,
@@ -61,7 +65,12 @@ private fun NexusApp() {
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = Night) {
             if (selected == null) {
-                Dashboard(onOpen = { selected = it })
+                Dashboard(
+                    onOpen = { selected = it },
+                    onSwitchHome = {
+                        context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                    }
+                )
             } else {
                 ModulePage(module = selected!!, onBack = { selected = null })
             }
@@ -70,7 +79,7 @@ private fun NexusApp() {
 }
 
 @Composable
-private fun Dashboard(onOpen: (NexusModule) -> Unit) {
+private fun Dashboard(onOpen: (NexusModule) -> Unit, onSwitchHome: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().background(Night).statusBarsPadding().padding(horizontal = 20.dp)
     ) {
@@ -101,6 +110,18 @@ private fun Dashboard(onOpen: (NexusModule) -> Unit) {
                 Text("NEXUS CORE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text("Интерфейс запущен • Android Launcher", color = Muted, fontSize = 11.sp)
             }
+        }
+        Spacer(Modifier.height(14.dp))
+        Button(
+            onClick = onSwitchHome,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF12345A),
+                contentColor = Color.White
+            )
+        ) {
+            Text("⇄  СМЕНИТЬ ГЛАВНЫЙ ЭКРАН", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
         }
         Spacer(Modifier.height(22.dp))
         Text("МОДУЛИ СИСТЕМЫ", color = Muted, fontSize = 11.sp, letterSpacing = 2.sp)
