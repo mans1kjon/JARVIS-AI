@@ -3,6 +3,9 @@ package com.nexus.os
 import android.os.Bundle
 import android.content.Intent
 import android.provider.Settings
+import android.net.Uri
+import android.speech.RecognizerIntent
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -72,7 +75,11 @@ private fun NexusApp() {
                     }
                 )
             } else {
-                ModulePage(module = selected!!, onBack = { selected = null })
+                ModulePage(
+                    module = selected!!,
+                    onBack = { selected = null },
+                    onAction = { launchModuleAction(context, selected!!) }
+                )
             }
         }
     }
@@ -166,7 +173,7 @@ private fun ModuleCard(module: NexusModule, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ModulePage(module: NexusModule, onBack: () -> Unit) {
+private fun ModulePage(module: NexusModule, onBack: () -> Unit, onAction: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().background(Night).statusBarsPadding().padding(22.dp)
     ) {
@@ -178,7 +185,24 @@ private fun ModulePage(module: NexusModule, onBack: () -> Unit) {
         Text(module.subtitle, color = Blue, fontSize = 13.sp)
         Spacer(Modifier.height(24.dp))
         Text(module.description, color = Muted, fontSize = 15.sp, lineHeight = 23.sp)
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
+        val actionLabel = when (module.name) {
+            "NEXUS AI" -> "🎙  ЗАПУСТИТЬ ГОЛОСОВОЙ ВВОД"
+            "NEXUS Control" -> "⚙  ОТКРЫТЬ УПРАВЛЕНИЕ ANDROID"
+            "NEXUS Garage" -> "⌁  ПОДКЛЮЧИТЬ OBD-II ПО BLUETOOTH"
+            "NEXUS World" -> "◎  ОТКРЫТЬ КАРТУ"
+            "NEXUS Studio" -> "✦  ВЫБРАТЬ ФОТО ИЛИ ВИДЕО"
+            else -> "⬡  ОТКРЫТЬ НАСТРОЙКИ БЕЗОПАСНОСТИ"
+        }
+        Button(
+            onClick = onAction,
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF12345A))
+        ) {
+            Text(actionLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(24.dp))
         Text(
             "МОДУЛЬ ВКЛЮЧЁН В NEXUS CORE",
             color = Color(0xFF42D6A4),
@@ -192,5 +216,29 @@ private fun ModulePage(module: NexusModule, onBack: () -> Unit) {
             fontSize = 12.sp,
             lineHeight = 19.sp
         )
+    }
+}
+
+
+private fun launchModuleAction(context: android.content.Context, module: NexusModule) {
+    val intent = when (module.name) {
+        "NEXUS AI" -> Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Скажите команду")
+        }
+        "NEXUS Control" -> Intent(Settings.ACTION_SETTINGS)
+        "NEXUS Garage" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+        "NEXUS World" -> Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=Dushanbe"))
+        "NEXUS Studio" -> Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+        }
+        else -> Intent(Settings.ACTION_SECURITY_SETTINGS)
+    }
+    try {
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        Toast.makeText(context, "Это действие не поддерживается на данном устройстве", Toast.LENGTH_LONG).show()
     }
 }
